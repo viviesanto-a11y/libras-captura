@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Captura Libras</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, sans-serif; background: #0d1117; color: #e6edf3; }
+
+    header {
+      background: #161b22;
+      padding: 12px 16px;
+      border-bottom: 2px solid #2E75B6;
+      display: flex; align-items: center; gap: 10px;
+    }
+    header h1 { font-size: 16px; color: #58a6ff; }
+
+    .video-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+    video {
+      width: 100%;
+      display: block;
+      border-radius: 0;
+    }
+    canvas {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .painel { padding: 12px; display: flex; flex-direction: column; gap: 12px; max-width: 640px; margin: 0 auto; }
+
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .card h3 { font-size: 11px; color: #8b949e; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; }
+
+    .indicadores { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .ind {
+      background: #0d1117;
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+      border: 1px solid #21262d;
+    }
+    .ind .label { font-size: 11px; color: #8b949e; }
+    .ind .valor { font-size: 20px; font-weight: bold; margin-top: 4px; }
+    .ind .valor.ativo { color: #3fb950; }
+    .ind .valor.inativo { color: #484f58; }
+
+    .status-linha {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px solid #21262d;
+      font-size: 13px;
+    }
+    .status-linha:last-child { border-bottom: none; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .dot.on { background: #3fb950; box-shadow: 0 0 6px #3fb950; }
+    .dot.off { background: #484f58; }
+
+    .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    button {
+      flex: 1;
+      padding: 12px 10px;
+      border-radius: 8px;
+      border: none;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: opacity 0.2s;
+      min-width: 100px;
+    }
+    button:disabled { opacity: 0.35; cursor: default; }
+    .btn-gravar { background: #238636; color: white; }
+    .btn-parar  { background: #da3633; color: white; }
+    .btn-baixar { background: #1f6feb; color: white; }
+    .btn-limpar { background: #30363d; color: #e6edf3; }
+
+    .separadores { display: flex; flex-direction: column; gap: 6px; }
+    .sep-btn {
+      display: flex; align-items: center; justify-content: space-between;
+      background: #0d1117; border: 1px solid #21262d;
+      border-radius: 8px; padding: 8px 12px; font-size: 13px;
+      gap: 8px;
+    }
+    .sep-btn .info { flex: 1; }
+    .sep-btn .info span { color: #8b949e; font-size: 11px; display: block; }
+    .sep-btn button {
+      flex: none; padding: 8px 14px; font-size: 12px;
+      background: #1f6feb; color: white; min-width: auto;
+    }
+    .sep-btn button:disabled { background: #21262d; }
+
+    #log {
+      background: #0d1117; border-radius: 8px;
+      padding: 10px; font-size: 12px; color: #8b949e;
+      max-height: 100px; overflow-y: auto;
+      border: 1px solid #21262d;
+      font-family: monospace;
+    }
+    #log p { margin: 2px 0; }
+    #log p.ok   { color: #3fb950; }
+    #log p.err  { color: #f85149; }
+    #log p.info { color: #58a6ff; }
+
+    .camera-toggle {
+      width: 100%;
+      padding: 10px;
+      background: #21262d;
+      color: #e6edf3;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <span style="font-size:22px">🖐️</span>
+  <h1>Captura de Movimento — Libras</h1>
+</header>
+
+<!-- VÍDEO -->
+<div class="video-wrapper">
+  <video id="video" autoplay muted playsinline></video>
+  <canvas id="canvas"></canvas>
+</div>
+
+<!-- PAINEL -->
+<div class="painel">
+
+  <!-- Câmera -->
+  <div class="card">
+    <h3>Câmera</h3>
+    <button class="camera-toggle" onclick="trocarCamera()">🔄 Alternar câmera (frente/traseira)</button>
+    <div style="font-size:12px; color:#8b949e">
+      💡 Para Libras: use a câmera <strong style="color:#58a6ff">traseira</strong> com o celular apoiado, mostrando o corpo da cintura para cima.
+    </div>
+  </div>
+
+  <!-- Indicadores -->
+  <div class="card">
+    <h3>Detectando agora</h3>
+    <div class="indicadores">
+      <div class="ind">
+        <div class="label">🤜 Mão Direita</div>
+        <div class="valor inativo" id="ind-md">●</div>
+      </div>
+      <div class="ind">
+        <div class="label">🤛 Mão Esquerda</div>
+        <div class="valor inativo" id="ind-me">●</div>
+      </div>
+      <div class="ind">
+        <div class="label">😊 Rosto</div>
+        <div class="valor inativo" id="ind-rosto">●</div>
+      </div>
+      <div class="ind">
+        <div class="label">🧍 Corpo</div>
+        <div class="valor inativo" id="ind-corpo">●</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gravação -->
+  <div class="card">
+    <h3>Gravação</h3>
+    <div class="status-linha">
+      <div class="dot off" id="dot-gravando"></div>
+      <span id="txt-status">Aguardando início</span>
+    </div>
+    <div class="status-linha">
+      <span style="color:#8b949e">Frames capturados:</span>
+      <span id="frames-count" style="font-size:16px;color:#58a6ff;font-weight:bold;margin-left:8px">0</span>
+    </div>
+    <div class="btns">
+      <button class="btn-gravar" id="btn-gravar" onclick="iniciarGravacao()">⏺ Gravar</button>
+      <button class="btn-parar"  id="btn-parar"  onclick="pararGravacao()" disabled>⏹ Parar</button>
+    </div>
+    <div class="btns">
+      <button class="btn-baixar" id="btn-baixar" onclick="baixarTudo()" disabled>⬇ Baixar tudo (JSON)</button>
+      <button class="btn-limpar" onclick="limparDados()">🗑 Limpar</button>
+    </div>
+  </div>
+
+  <!-- Download por camada -->
+  <div class="card">
+    <h3>Baixar camada separada</h3>
+    <div class="separadores">
+      <div class="sep-btn">
+        <div class="info">🤜 Mão Direita <span id="cnt-md">0 frames</span></div>
+        <button id="dl-md" onclick="baixarCamada('mao_direita')" disabled>⬇</button>
+      </div>
+      <div class="sep-btn">
+        <div class="info">🤛 Mão Esquerda <span id="cnt-me">0 frames</span></div>
+        <button id="dl-me" onclick="baixarCamada('mao_esquerda')" disabled>⬇</button>
+      </div>
+      <div class="sep-btn">
+        <div class="info">😊 Rosto <span id="cnt-rosto">0 frames</span></div>
+        <button id="dl-rosto" onclick="baixarCamada('rosto')" disabled>⬇</button>
+      </div>
+      <div class="sep-btn">
+        <div class="info">🧍 Corpo <span id="cnt-corpo">0 frames</span></div>
+        <button id="dl-corpo" onclick="baixarCamada('corpo')" disabled>⬇</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div class="card">
+    <h3>Log</h3>
+    <div id="log"><p class="info">Iniciando câmera...</p></div>
+  </div>
+
+</div>
+
+<!-- MediaPipe -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/holistic/holistic.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+
+<script>
+  const video  = document.getElementById("video");
+  const canvas = document.getElementById("canvas");
+  const ctx    = canvas.getContext("2d");
+
+  let gravando    = false;
+  let frames      = [];
+  let frameNum    = 0;
+  let cameraAtual = "user"; // "user" = frontal, "environment" = traseira
+  let cameraObj   = null;
+
+  // ── Holistic ───────────────────────────────────────────
+  const holistic = new Holistic({
+    locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic/${f}`
+  });
+
+  holistic.setOptions({
+    modelComplexity: 1,
+    smoothLandmarks: true,
+    enableSegmentation: false,
+    refineFaceLandmarks: true,
+    minDetectionConfidence: 0.5,
+    minTrackingConfidence: 0.5
+  });
+
+  holistic.onResults(onResults);
+
+  // ── Inicia câmera ──────────────────────────────────────
+  function iniciarCamera(facingMode) {
+    if (cameraObj) cameraObj.stop();
+    cameraObj = new Camera(video, {
+      onFrame: async () => {
+        canvas.width  = video.videoWidth  || video.clientWidth;
+        canvas.height = video.videoHeight || video.clientHeight;
+        await holistic.send({ image: video });
+      },
+      facingMode: facingMode,
+      width: 640, height: 480
+    });
+    cameraObj.start()
+      .then(() => log(`Câmera ${facingMode === "user" ? "frontal" : "traseira"} iniciada ✓`, "ok"))
+      .catch(e => log("Erro na câmera: " + e.message, "err"));
+  }
+
+  iniciarCamera(cameraAtual);
+
+  function trocarCamera() {
+    cameraAtual = cameraAtual === "user" ? "environment" : "user";
+    iniciarCamera(cameraAtual);
+  }
+
+  // ── Callback de resultados ─────────────────────────────
+  function onResults(res) {
+    canvas.width  = video.videoWidth  || video.clientWidth;
+    canvas.height = video.videoHeight || video.clientHeight;
+
+    ctx.save();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Espelha só na câmera frontal
+    if (cameraAtual === "user") {
+      ctx.scale(-1, 1);
+      ctx.translate(-canvas.width, 0);
+    }
+
+    ctx.drawImage(res.image, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+
+    const temMD    = !!res.rightHandLandmarks;
+    const temME    = !!res.leftHandLandmarks;
+    const temRosto = !!res.faceLandmarks;
+    const temCorpo = !!res.poseLandmarks;
+
+    setInd("ind-md",    temMD);
+    setInd("ind-me",    temME);
+    setInd("ind-rosto", temRosto);
+    setInd("ind-corpo", temCorpo);
+
+    // Desenha
+    if (res.poseLandmarks)
+      drawConnectors(ctx, res.poseLandmarks, POSE_CONNECTIONS,    { color: "#00CCFF", lineWidth: 2 });
+    if (res.faceLandmarks)
+      drawConnectors(ctx, res.faceLandmarks, FACEMESH_TESSELATION,{ color: "#C0C0C055", lineWidth: 1 });
+    if (res.rightHandLandmarks)
+      drawConnectors(ctx, res.rightHandLandmarks, HAND_CONNECTIONS,{ color: "#00FF88", lineWidth: 3 });
+    if (res.leftHandLandmarks)
+      drawConnectors(ctx, res.leftHandLandmarks,  HAND_CONNECTIONS,{ color: "#FFAA00", lineWidth: 3 });
+
+    [res.rightHandLandmarks, res.leftHandLandmarks].forEach((mao, i) => {
+      if (!mao) return;
+      mao.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p.x * canvas.width, p.y * canvas.height, 5, 0, Math.PI * 2);
+        ctx.fillStyle = i === 0 ? "#00FF88" : "#FFAA00";
+        ctx.fill();
+      });
+    });
+
+    // Grava
+    if (gravando) {
+      frameNum++;
+      frames.push({
+        frame: frameNum,
+        timestamp: Date.now(),
+        mao_direita:  res.rightHandLandmarks || null,
+        mao_esquerda: res.leftHandLandmarks  || null,
+        rosto:        res.faceLandmarks ? res.faceLandmarks.slice(0, 50) : null,
+        corpo:        res.poseLandmarks  || null
+      });
+      document.getElementById("frames-count").textContent = frameNum;
+      atualizarContadores();
+    }
+  }
+
+  // ── Controles ──────────────────────────────────────────
+  function iniciarGravacao() {
+    gravando = true;
+    document.getElementById("btn-gravar").disabled = true;
+    document.getElementById("btn-parar").disabled  = false;
+    document.getElementById("dot-gravando").classList.replace("off","on");
+    document.getElementById("txt-status").textContent = "⏺ Gravando...";
+    log("Gravação iniciada", "ok");
+  }
+
+  function pararGravacao() {
+    gravando = false;
+    document.getElementById("btn-gravar").disabled = false;
+    document.getElementById("btn-parar").disabled  = true;
+    document.getElementById("btn-baixar").disabled = false;
+    document.getElementById("dot-gravando").classList.replace("on","off");
+    document.getElementById("txt-status").textContent = `Concluído — ${frameNum} frames`;
+    habilitarDownloads();
+    log(`Gravação parada. ${frameNum} frames salvos.`, "ok");
+  }
+
+  function limparDados() {
+    frames = []; frameNum = 0;
+    document.getElementById("frames-count").textContent = "0";
+    document.getElementById("btn-baixar").disabled = true;
+    document.getElementById("txt-status").textContent = "Aguardando início";
+    ["md","me","rosto","corpo"].forEach(k => {
+      document.getElementById(`dl-${k}`).disabled = true;
+      document.getElementById(`cnt-${k}`).textContent = "0 frames";
+    });
+    log("Dados limpos", "info");
+  }
+
+  // ── Downloads ──────────────────────────────────────────
+  function baixarTudo() {
+    baixar({
+      descricao: "Captura Holistic Libras — todas as camadas",
+      total_frames: frameNum,
+      camadas: ["mao_direita","mao_esquerda","rosto","corpo"],
+      frames
+    }, "libras_completo.json");
+    log("JSON completo baixado ✓", "ok");
+  }
+
+  function baixarCamada(camada) {
+    const nomes = { mao_direita:"Mão Direita", mao_esquerda:"Mão Esquerda", rosto:"Rosto", corpo:"Corpo" };
+    baixar({
+      descricao: `Camada: ${nomes[camada]}`,
+      total_frames: frameNum,
+      frames: frames.map(f => ({ frame: f.frame, timestamp: f.timestamp, [camada]: f[camada] }))
+    }, `libras_${camada}.json`);
+    log(`Camada "${nomes[camada]}" baixada ✓`, "ok");
+  }
+
+  function baixar(obj, nome) {
+    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = nome;
+    a.click();
+  }
+
+  // ── Helpers ────────────────────────────────────────────
+  function setInd(id, ativo) {
+    const el = document.getElementById(id);
+    el.className = `valor ${ativo ? "ativo" : "inativo"}`;
+  }
+
+  function atualizarContadores() {
+    const chaves = { md:"mao_direita", me:"mao_esquerda", rosto:"rosto", corpo:"corpo" };
+    Object.entries(chaves).forEach(([k, campo]) => {
+      const c = frames.filter(f => f[campo] !== null).length;
+      document.getElementById(`cnt-${k}`).textContent = `${c} frames`;
+    });
+  }
+
+  function habilitarDownloads() {
+    ["md","me","rosto","corpo"].forEach(k => {
+      document.getElementById(`dl-${k}`).disabled = false;
+    });
+  }
+
+  function log(msg, tipo = "info") {
+    const div = document.getElementById("log");
+    const p = document.createElement("p");
+    p.className = tipo;
+    p.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+    div.appendChild(p);
+    div.scrollTop = div.scrollHeight;
+  }
+</script>
+</body>
+</html>
